@@ -1,0 +1,16 @@
+{
+  "name": "Ouk Chaktrang · Khmer Chess",
+  "short_name": "Ouk",
+  "description": "Play and train Khmer chess (Ouk Chaktrang) against a computer engine.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6efe4",
+  "theme_color": "#8e1b1b",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
