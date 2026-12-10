@@ -152,6 +152,18 @@ select{min-height:44px;border-radius:10px;border:1px solid var(--line);backgroun
 .coach p{margin:8px 0 0;font-size:15px;line-height:1.5}
 .cbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .togs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ed{display:grid;gap:12px;background:var(--card);border:2px solid var(--gold);border-radius:12px;padding:12px 14px}
+.ed[hidden]{display:none}
+.pal{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.pal button{aspect-ratio:1;min-height:40px;border:1px solid var(--line);border-radius:8px;background:#e3ae4c;padding:2px;cursor:pointer;display:grid;place-items:center}
+.pal button svg{width:100%;height:100%}
+.pal button.on{outline:3px solid var(--red);outline-offset:1px;background:#f5c842}
+.pal .er{background:var(--card);font-size:13px;font-weight:700;color:var(--mut)}
+.edrow{display:flex;flex-wrap:wrap;gap:6px}.edrow .btn{flex:1 1 auto}
+.tog.left{justify-content:flex-start;text-align:left;padding:8px 12px;line-height:1.35}
+.err{margin:0;color:#c0392b;font-size:14px;font-weight:600}.err:empty{display:none}
+.btns2{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+body.editing .ctrl:not(.ed .ctrl),body.editing .btns,body.editing .togs,body.editing .prac,body.editing .coach,body.editing .cap,body.editing .moves,body.editing #rv,body.editing .evalbar{display:none!important}
 .bwrap{position:relative}
 #arw{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);pointer-events:none;z-index:3}
 .evalbar{position:relative;height:22px;margin-top:10px;border-radius:6px;background:#262626;overflow:hidden;border:1px solid #0008}
@@ -185,10 +197,23 @@ select{min-height:44px;border-radius:10px;border:1px solid var(--line);backgroun
       <p class="eng" id="eng"></p>
     </div>
     <div class="coach" id="coach" hidden aria-live="polite"></div>
+    <div class="ed" id="ed" hidden>
+      <p class="note">Pick a piece, then tap squares to place it. Tap the same piece again to remove it.</p>
+      <div class="pal" id="pal" role="toolbar" aria-label="Pieces"></div>
+      <div class="edrow"><button class="btn sm" id="edstd">Start position</button><button class="btn sm" id="edcur">Current game</button><button class="btn sm" id="edclr">Clear board</button><button class="btn sm" id="edflip">Flip</button></div>
+      <div class="ctrl">
+        <label>To move<select id="edside"><option value="w">White</option><option value="b">Black</option></select></label>
+        <label>Opponent<select id="edopp"><option value="ai">Computer</option><option value="hu">Friend</option></select></label>
+        <label>You play<select id="edme"><option value="w">White</option><option value="b">Black</option></select></label>
+      </div>
+      <label class="tog left"><input type="checkbox" id="edrt"> Allow special first moves (King jump, Neang two steps) for pieces still on their home squares</label>
+      <p class="err" id="ederr" role="alert"></p>
+      <div class="btns2"><button class="btn p" id="edgo">Play from here</button><button class="btn" id="edx">Cancel</button></div>
+    </div>
     <div class="ctrl">
       <label>Opponent<select id="opp"><option value="ai">Computer</option><option value="hu">Friend</option></select></label>
       <label>Play as<select id="side"><option value="w">White</option><option value="b">Black</option></select></label>
-      <label>Level<select id="lvl"><option value="1">Easy</option><option value="5">Casual</option><option value="2" selected>Medium</option><option value="3">Hard</option><option value="4">Master</option></select></label>
+      <label>Level<select id="lvl"><option value="1">1 · Beginner</option><option value="5">2 · Novice</option><option value="2" selected>3 · Intermediate</option><option value="6">4 · Advanced</option><option value="7">5 · Expert</option><option value="3">6 · Master</option><option value="4">7 · Grandmaster</option></select></label>
     </div>
     <div class="btns">
       <button class="btn p" id="new">New game</button>
@@ -196,6 +221,7 @@ select{min-height:44px;border-radius:10px;border:1px solid var(--line);backgroun
       <button class="btn" id="flip">Flip board</button>
       <button class="btn" id="hint">Hint</button>
       <button class="btn" id="rvb">Review game</button>
+      <button class="btn" id="setup">Set up position</button>
     </div>
     <div class="togs"><label class="tog"><input type="checkbox" id="evon" checked> Eval bar</label><label class="tog"><input type="checkbox" id="mqon" checked> Move quality</label></div>
     <div class="prac"><label>Endgame practice<select id="prac"></select></label><button class="btn" id="pstart">Practise</button></div>
@@ -456,7 +482,7 @@ const legal=st=>pseudo(st).filter(m=>{const n=make(st,m);return !attacked(n.b,ki
 
 /* ---------- game ---------- */
 const $=id=>document.getElementById(id);
-let base,st,hist=[],sel=null,flip=false,over=null,cnt=null,thinking=false,me='w',gOpp='ai',prac=null,info='';
+let base,st,hist=[],sel=null,flip=false,over=null,cnt=null,thinking=false,me='w',gOpp='ai',prac=null,custom=false,edit=null,info='';
 let view=null,arrows=[],hintTxt='',review=null,evalCp=0,evalTxt='0.0';
 const cfg={opp:'ai',side:'w',lvl:'2',evb:true,mq:true};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('ouk-cfg')||'{}'))}catch(e){}
@@ -500,7 +526,7 @@ Eng.prototype.run=function(q,onInfo){this.cancel();if(!this.w)return Promise.res
 const ai=new Eng(),an=new Eng();
 const movesUpTo=n=>hist.slice(0,n).map(h=>[h.m.from,h.m.to]);
 const cw=new Eng(); // coach / review analysis worker
-const LV={1:{ms:300,depth:2,noise:80,slack:250,p:.25},5:{ms:500,depth:3,noise:40,slack:130,p:.12},2:{ms:900,depth:5,noise:15},3:{ms:2000,depth:64,noise:0},4:{ms:5000,depth:64,noise:0}};
+const LV={1:{ms:300,depth:2,noise:80,slack:250,p:.25},5:{ms:500,depth:3,noise:40,slack:130,p:.12},2:{ms:900,depth:5,noise:15},6:{ms:1000,depth:7,noise:6},7:{ms:1400,depth:9,noise:0},3:{ms:2000,depth:64,noise:0},4:{ms:5000,depth:64,noise:0}};
 const lv=()=>LV[cfg.lvl]||LV[2];
 const Q={great:{s:'!!',n:'Great move',c:'#1596a3'},best:{s:'★',n:'Best move',c:'#1f8a4c'},good:{s:'!',n:'Good move',c:'#4f9a5f'},ok:{s:'✓',n:'OK move',c:'#7f8a5a'},
   inaccuracy:{s:'?!',n:'Inaccuracy',c:'#c49a12'},mistake:{s:'?',n:'Mistake',c:'#d9731a'},blunder:{s:'??',n:'Blunder',c:'#c0392b'}};
@@ -609,9 +635,10 @@ function postMove(){
   const n=hist.length,side=st.side,k=keyOf(n);
   if(cfg.mq||gOpp==='hu'||lv().noise>0||!n)ensure(n).then(r=>{if(r&&!r.none&&keyOf(hist.length)===k&&view===null)setEval(r.score,side)})}
 
-function newGame(b0){closeReview(true);ai.cancel();an.cancel();cw.cancel();gen_++;AC=new Map();chain=Promise.resolve();
-  base=b0||start();st=base;prac=b0?prac:null;me=b0?'w':cfg.side;gOpp=b0?'ai':cfg.opp;
+function newGame(b0,o){o=o||{};closeReview(true);closeEditor();ai.cancel();an.cancel();cw.cancel();gen_++;AC=new Map();chain=Promise.resolve();
+  base=b0||start();st=base;prac=o.prac||null;custom=!!o.custom;me=o.me||cfg.side;gOpp=o.opp||cfg.opp;
   hist=[];QS=[];coachN=null;peek=false;view=null;sel=null;over=null;thinking=false;arrows=[];hintTxt='';info='';cnt=updateCount(null,null);
+  if(!legal(st).length)over=inCheck(st,st.side)?{w:opp(st.side),why:'Checkmate'}:{w:null,why:'Stalemate'};
   flip=gOpp==='ai'&&me==='b';evalCp=0;evalTxt='0.0';drawEval();render();postMove();maybeAI()}
 function doMove(m){
   const san=moveText(st,m);hist.push({st,m,san,cnt});
@@ -627,7 +654,7 @@ function moveText(s,m){const p=s.b[m.from].toUpperCase();let t=(p==='P'?'':p)+sq
 function niceMove(s,m){if(!m)return '';const p=s.b[m.from].toUpperCase();
   return `${EN[p].replace(' (promoted)','')} ${sqName(m.from)}${m.cap?' takes ':'–'}${sqName(m.to)}${m.promo?' (becomes Neang)':''}`}
 
-function tap(i){if(over||thinking||!human()||view!==null)return;const p=st.b[i];
+function tap(i){if(edit){editTap(i);return}if(over||thinking||!human()||view!==null)return;const p=st.b[i];
   if(sel!==null){const m=legal(st).find(x=>x.from===sel&&x.to===i);if(m){doMove(m);return}}
   sel=(p&&col(p)===st.side&&sel!==i)?i:null;render()}
 
@@ -662,6 +689,55 @@ async function startReview(){if(!hist.length||review)return;ai.cancel();thinking
 function closeReview(silent){const was=!!review;review=null;view=null;peek=false;$('rv').hidden=true;arrows=[];
   if(!silent&&was){render();postMove();maybeAI()}}
 
+
+/* ---------- position editor ---------- */
+const PAL=['K','M','S','N','R','P','Q'];
+function openEditor(){if(thinking){ai.cancel();thinking=false}an.cancel();closeReview(true);
+  const S=view===null?st:hist[view].st;view=null;peek=false;arrows=[];hintTxt='';sel=null;
+  edit={b:S.b.slice(),tool:'P'};$('edside').value=S.side;$('edopp').value=gOpp;$('edme').value=me;
+  $('edrt').checked=!hist.length&&!prac&&!custom;$('ederr').textContent='';
+  $('ed').hidden=false;document.body.classList.add('editing');palette();render();scrollTo({top:0,behavior:'smooth'})}
+function closeEditor(){if(!edit)return;edit=null;$('ed').hidden=true;document.body.classList.remove('editing')}
+function palette(){const one=(t,w)=>{const v=w?t:t.toLowerCase();return `<button data-t="${v}" class="${edit.tool===v?'on':''}" aria-label="${w?'White':'Black'} ${EN[t]}" title="${w?'White':'Black'} ${EN[t]}"><svg class="pc ${w?'w':'b'}" viewBox="0 0 100 100"><use href="#p-${t}"/></svg></button>`};
+  $('pal').innerHTML=PAL.map(t=>one(t,1)).join('')+`<button data-t="x" class="er ${edit.tool==='x'?'on':''}" aria-label="Eraser">Erase</button>`+PAL.map(t=>one(t,0)).join('')}
+function editTap(i){const b=edit.b,t=edit.tool;$('ederr').textContent='';
+  if(t==='x'||b[i]===t){b[i]=null;render();return}
+  const T=t.toUpperCase(),w=t===T,r=i>>3;
+  if(T==='P'&&(w?(r<2||r>4):(r<3||r>5))){$('ederr').textContent=`A ${w?'white':'black'} fish can only stand on ranks ${w?'3–5':'4–6'} (it becomes a Neang when it goes further).`;return}
+  if(T==='K'){const k=b.indexOf(t);if(k>=0)b[k]=null}
+  b[i]=t;render()}
+function editState(){const b=edit.b.slice(),side=$('edside').value,rt=$('edrt').checked;
+  return {b,side,kf:{w:rt&&b[3]==='K',b:rt&&b[60]==='k'},mf:{w:rt&&b[4]==='M',b:rt&&b[59]==='m'}}}
+function editCheck(s){const n=c=>s.b.filter(p=>p===c).length;
+  if(n('K')!==1||n('k')!==1)return 'Each side needs exactly one King.';
+  const W=s.b.filter(p=>p&&col(p)==='w').length,B=s.b.filter(p=>p&&col(p)==='b').length;
+  if(W>16||B>16)return 'Each side can have at most 16 pieces.';
+  const lim={P:8,R:2,N:2,S:2,M:1};for(const[t,m]of Object.entries(lim)){if(n(t)>m||n(t.toLowerCase())>m)return `Too many pieces of one kind: at most ${m} ${EN[t]}${m>1?'s':''} per side.`}
+  if(inCheck(s,opp(s.side)))return `${s.side==='w'?'Black':'White'}'s King is in check, but it is ${s.side==='w'?'White':'Black'}'s turn. Change “To move” or move the King.`;
+  return ''}
+function renderEdit(){const b=edit.b;let h='';
+  for(let vr=0;vr<8;vr++)for(let vf=0;vf<8;vf++){const r=flip?vr:7-vr,f=flip?7-vf:vf,i=r*8+f,p=b[i];
+    h+=`<button class="sq" data-i="${i}" aria-label="${sqName(i)}${p?' '+(col(p)==='w'?'white ':'black ')+EN[p.toUpperCase()]:''}">`;
+    if(vf===7)h+=`<span class="co r" style="left:auto;right:3px">${r+1}</span>`;
+    if(vr===7)h+=`<span class="co f" style="right:auto;left:3px">${'abcdefgh'[f]}</span>`;
+    if(p)h+=`<svg class="pc ${col(p)}" viewBox="0 0 100 100" aria-hidden="true"><use href="#p-${p.toUpperCase()}"/></svg>`;
+    h+='</button>'}
+  $('board').innerHTML=h;$('arw').innerHTML='';
+  const t=edit.tool;$('st').textContent='Set up a position';
+  $('sub').textContent=t==='x'?'Eraser: tap a piece to remove it.':`Placing: ${t===t.toUpperCase()?'White':'Black'} ${EN[t.toUpperCase()]}. Tap a square.`;
+  $('count').style.display='none';$('eng').textContent='';$('coach').hidden=true;
+  $('edme').disabled=$('edopp').value==='hu'}
+$('setup').addEventListener('click',openEditor);
+$('pal').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const t=x.dataset.t;
+  edit.tool=t;palette();render()});
+$('edstd').addEventListener('click',()=>{edit.b=start().b.slice();$('edside').value='w';$('edrt').checked=true;render()});
+$('edcur').addEventListener('click',()=>{edit.b=st.b.slice();$('edside').value=st.side;render()});
+$('edclr').addEventListener('click',()=>{edit.b=Array(64).fill(null);$('edrt').checked=false;render()});
+$('edflip').addEventListener('click',()=>{flip=!flip;render()});
+$('edopp').addEventListener('change',()=>render());
+$('edx').addEventListener('click',()=>{closeEditor();render();postMove();maybeAI()});
+$('edgo').addEventListener('click',()=>{const s=editState(),err=editCheck(s);if(err){$('ederr').textContent=err;return}
+  const opp_=$('edopp').value,me_=opp_==='hu'?s.side:$('edme').value;newGame(s,{me:me_,opp:opp_,custom:true})});
 /* render */
 function coach(){const box=$('coach'),n=view!==null?view:coachN;
   if(n==null||n>=hist.length||(!cfg.mq&&!review)||(view===null&&!graded(n))){box.hidden=true;return}
@@ -676,7 +752,7 @@ function coach(){const box=$('coach'),n=view!==null?view:coachN;
     q.expl.map(x=>`<p>${x}</p>`).join('')+(btn?`<div class="cbtn">${btn}</div>`:'');
   const B=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
   B('cshow',()=>{peek=true;showView(n)});B('cback',leaveView);B('ctry',()=>{peek=false;view=null;undo()})}
-function render(){
+function render(){if(edit){renderEdit();return}
   const live=view===null,S=live?st:hist[view].st;
   const ms=live&&sel!==null?legal(st).filter(m=>m.from===sel):[];
   const lm=live?(hist.length?hist[hist.length-1].m:null):hist[view].m;
@@ -708,7 +784,7 @@ function render(){
   else if(over){title=over.w?`${over.w==='w'?'White':'Black'} wins`:'Draw';sub=over.why+(prac?(over.w==='w'?' — well done!':' — try again with New game or Practise.'):'. Tap Review game to go through it.')}
   else if(thinking){title='Computer is thinking…';sub=`${side} to move.`}
   else{title=gOpp==='ai'?'Your move':`${side} to move`;
-    sub=(inCheck(st,st.side)?'Check! ':'')+(prac?`Practice: ${prac.name}. Mate before the count runs out.`:gOpp==='ai'?`You play ${me==='w'?'White (light pieces)':'Black (dark pieces)'}.`:'Pass the phone after each move.')}
+    sub=(inCheck(st,st.side)?'Check! ':'')+(prac?`Practice: ${prac.name}. Mate before the count runs out.`:custom?`Custom position · ${gOpp==='ai'?`you play ${me==='w'?'White':'Black'}`:'pass the phone after each move'}.`:gOpp==='ai'?`You play ${me==='w'?'White (light pieces)':'Black (dark pieces)'}.`:'Pass the phone after each move.')}
   if(live&&hintTxt&&!over)sub=hintTxt;
   $('st').innerHTML=`<span class="turn ${over&&over.w&&live?over.w:S.side}"></span>`;$('st').append(title);$('sub').textContent=sub;
   const c=$('count');if(cnt&&!over&&live){c.style.display='block';c.textContent=`${cnt.type==='piece'?"Piece's honour":"Board's honour"} counting · ${cnt.side==='w'?'White':'Black'} counts ${cnt.n} / ${cnt.limit}`}else c.style.display='none';
@@ -737,7 +813,7 @@ $('rvx').addEventListener('click',()=>closeReview(false));
 $('rvprev').addEventListener('click',()=>showView((view??0)-1));
 $('rvnext').addEventListener('click',()=>showView((view??-1)+1));
 $('rvl').addEventListener('click',e=>{const b=e.target.closest('.rvi');if(b)showView(+b.dataset.k)});
-$('pstart').addEventListener('click',()=>{const p=PRAC.find(x=>x.id===$('prac').value);if(p){prac=p;newGame(fromPrac(p))}});
+$('pstart').addEventListener('click',()=>{const p=PRAC.find(x=>x.id===$('prac').value);if(p)newGame(fromPrac(p),{me:'w',opp:'ai',prac:p})});
 $('evon').addEventListener('change',e=>{cfg.evb=e.target.checked;save();drawEval()});
 $('mqon').addEventListener('change',e=>{cfg.mq=e.target.checked;save();if(cfg.mq&&hist.length){const n=hist.length-1;const k=graded(n)?n:n-1;if(k>=0&&graded(k)){coachN=k;if(!QS[k])classifyLive(k)}}render()});
 $('undo').addEventListener('click',()=>{if(thinking)return;undo()});
